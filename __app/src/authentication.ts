@@ -2,11 +2,43 @@ import { Hono } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { createMiddleware } from 'hono/factory';
 
-// hardcode the secret for PoC app
-const debugMode = true; // DO NOT RELEASE: change this into env var
+import { Env } from './env';
+
+// unpack the env for cache contiguousness/locality
+let __dependency = 0;
+let __devMode = 0;
+let __supabaseUrl = '';
+let __supabaseKey = '';
+
+export function InitAuthentication() {
+  if (Env.SUPABASE_KEY === '' || Env.SUPABASE_URL === '') {
+    __dependency = 1;
+  } else {
+    __supabaseUrl = Env.SUPABASE_URL;
+    __supabaseKey = Env.SUPABASE_KEY;
+  }
+
+  // match dev mode
+  switch (Env.DEV_MODE) {
+    case 'debug':
+      __devMode = 0;
+      break;
+    case 'dev':
+      __devMode = 1;
+      break;
+    case 'prod':
+      __devMode = 2;
+      break;
+    case 'release':
+      __devMode = 3;
+      break;
+    default:
+      __devMode = 0;
+  }
+}
 
 const __secret: () => string = () => {
-  if (debugMode) {
+  if (__devMode <= 1) {
     return 'DO_NOT_PASS_THIS_OR_YOU_WILL_GET_FIRED';
   } else {
     // TODO: fetch db with proper logic
@@ -15,7 +47,7 @@ const __secret: () => string = () => {
 };
 
 const __nonce: () => string = () => {
-  if (debugMode) {
+  if (__devMode <= 1) {
     return 'DO_NOT_PASS_THIS_OR_YOU_WILL_GET_FIRED';
   } else {
     // TODO: fetch db with proper logic
@@ -39,11 +71,20 @@ type __SignonData = {
 
 type Env = {
   Variables: {
-    challenge: __SignonChallenge
-  }
-}
+    challenge: __SignonChallenge;
+  };
+};
 
 const authentication = new Hono<Env>();
+
+// middlewares
+const checkDependency = createMiddleware(async (c, next) => {
+  if (__dependency === 1) {
+    return c.text('[authenticated]: required dependency is missing/invalid');
+  }
+
+  await next();
+});
 const challenger = createMiddleware(async (c, next) => {
   const sessionId = getCookie(c, 'session_id') || '';
 
@@ -101,12 +142,15 @@ const challenger = createMiddleware(async (c, next) => {
   await next();
 });
 
+authentication.use(checkDependency);
 authentication.use(challenger);
 
 authentication.post('/signup', (c) => {
   // try pushing data
   // DO NOT RELEASE: well, this is a main feature so you can't even do anything without this
-  const signonChallenge:__SignonChallenge = c.get('challenge') as __SignonChallenge;
+  const signonChallenge: __SignonChallenge = c.get(
+    'challenge',
+  ) as __SignonChallenge;
   setCookie(
     c,
     'sid',
@@ -127,7 +171,9 @@ authentication.post('/signup', (c) => {
 authentication.post('/login', (c) => {
   // try logging in
   // DO NOT RELEASE: well, this is a main feature so you can't even do anything without this
-  const signonChallenge:__SignonChallenge = c.get('challenge') as __SignonChallenge;
+  const signonChallenge: __SignonChallenge = c.get(
+    'challenge',
+  ) as __SignonChallenge;
   setCookie(
     c,
     'sid',

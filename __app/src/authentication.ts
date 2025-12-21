@@ -4,6 +4,7 @@ import { createMiddleware } from 'hono/factory';
 
 import { Env } from './env';
 import { SupabaseUnchecked, useSupabase } from './supabase';
+import { StatusCode } from 'hono/utils/http-status';
 
 // unpack the env for cache contiguousness/locality
 let __devMode = 0;
@@ -129,9 +130,23 @@ const challenger = createMiddleware(async (c, next) => {
 authentication.use(useSupabase);
 authentication.use(challenger);
 
-authentication.post('/signup', (c) => {
-  // try pushing data
-  // DO NOT RELEASE: well, this is a main feature so you can't even do anything without this
+authentication.post('/signup', async (c) => {
+  let dbError = 0;
+
+  try {
+    const db = await SupabaseUnchecked();
+
+    const body = await c.req.json();
+    const { data, error } = await db.auth.signUp({
+      email: body.email,
+      password: body.password,
+    });
+
+    if (error) throw error;
+  } catch (e) {
+    dbError = 1;
+  }
+
   const signonChallenge: __SignonChallenge = c.get(
     'challenge',
   ) as __SignonChallenge;
@@ -139,7 +154,7 @@ authentication.post('/signup', (c) => {
     c,
     'sid',
     btoa(
-      `${signonChallenge.secret}:${signonChallenge.nonce}:${signonChallenge.timestamp}}`,
+      `${signonChallenge.secret}:${signonChallenge.nonce}:${signonChallenge.timestamp}`,
     ),
     {
       httpOnly: true,
@@ -148,13 +163,30 @@ authentication.post('/signup', (c) => {
     },
   );
 
-  c.status(200);
-  return c.body('signup success!');
+  let status: StatusCode = dbError === 1 ? 500 : 200;
+  let body = dbError === 1 ? 'signup failed' : 'signup success';
+
+  c.status(status);
+  return c.body(body);
 });
 
-authentication.post('/login', (c) => {
-  // try logging in
-  // DO NOT RELEASE: well, this is a main feature so you can't even do anything without this
+authentication.post('/login', async (c) => {
+  let dbError = 0;
+
+  try {
+    const db = await SupabaseUnchecked();
+
+    const body = await c.req.json();
+    const { data, error } = await db.auth.signInWithPassword({
+      email: body.email,
+      password: body.password,
+    });
+
+    if (error) throw error;
+  } catch (e) {
+    dbError = 1;
+  }
+
   const signonChallenge: __SignonChallenge = c.get(
     'challenge',
   ) as __SignonChallenge;
@@ -162,7 +194,7 @@ authentication.post('/login', (c) => {
     c,
     'sid',
     btoa(
-      `${signonChallenge.secret}:${signonChallenge.nonce}:${signonChallenge.timestamp}}`,
+      `${signonChallenge.secret}:${signonChallenge.nonce}:${signonChallenge.timestamp}`,
     ),
     {
       httpOnly: true,
@@ -171,8 +203,11 @@ authentication.post('/login', (c) => {
     },
   );
 
-  c.status(200);
-  return c.body('login success!');
+  let status: StatusCode = dbError === 1 ? 500 : 200;
+  let body = dbError === 1 ? 'login failed' : 'login success';
+
+  c.status(status);
+  return c.body(body);
 });
 
 export default authentication;

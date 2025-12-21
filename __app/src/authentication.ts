@@ -3,21 +3,12 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { createMiddleware } from 'hono/factory';
 
 import { Env } from './env';
+import { SupabaseUnchecked, useSupabase } from './supabase';
 
 // unpack the env for cache contiguousness/locality
-let __dependency = 0;
 let __devMode = 0;
-let __supabaseUrl = '';
-let __supabaseKey = '';
 
 export function InitAuthentication() {
-  if (Env.SUPABASE_KEY === '' || Env.SUPABASE_URL === '') {
-    __dependency = 1;
-  } else {
-    __supabaseUrl = Env.SUPABASE_URL;
-    __supabaseKey = Env.SUPABASE_KEY;
-  }
-
   // match dev mode
   switch (Env.DEV_MODE) {
     case 'debug':
@@ -78,13 +69,6 @@ type Env = {
 const authentication = new Hono<Env>();
 
 // middlewares
-const checkDependency = createMiddleware(async (c, next) => {
-  if (__dependency === 1) {
-    return c.text('[authenticated]: required dependency is missing/invalid');
-  }
-
-  await next();
-});
 const challenger = createMiddleware(async (c, next) => {
   const sessionId = getCookie(c, 'session_id') || '';
 
@@ -142,7 +126,7 @@ const challenger = createMiddleware(async (c, next) => {
   await next();
 });
 
-authentication.use(checkDependency);
+authentication.use(useSupabase);
 authentication.use(challenger);
 
 authentication.post('/signup', (c) => {

@@ -3,6 +3,7 @@ import { Env } from './env';
 import { createMiddleware } from 'hono/factory';
 
 const __errorMessage = '[supabase]: supabase uninitialized';
+const __missingDependencyMesssage = '[supabase]: supabase cannot be initialized';
 
 let __instance: SupabaseClient;
 let __instanceResolver: (client: SupabaseClient) => void;
@@ -19,6 +20,7 @@ export function InitSupabase() {
   const __url = Env.SUPABASE_URL;
   const __key = Env.SUPABASE_KEY;
   if (__url === '' || __key === '') {
+    __instanceReject(__missingDependencyMesssage);
     __dependency = 1;
     return;
   }

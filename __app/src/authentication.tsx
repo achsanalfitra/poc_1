@@ -5,6 +5,7 @@ import { createMiddleware } from 'hono/factory';
 import { Env } from './env';
 import { SupabaseUnchecked, useSupabase } from './supabase';
 import { StatusCode } from 'hono/utils/http-status';
+import { SignonForm, SignonModeEnum } from './authentication.view';
 
 // unpack the env for cache contiguousness/locality
 let __devMode = 0;
@@ -119,7 +120,7 @@ const challenger = createMiddleware(async (c, next) => {
         secure: true,
         sameSite: 'Lax',
       });
-    } catch (e) {}
+    } catch (e) { }
     return c.body('go away');
   }
 
@@ -130,16 +131,22 @@ const challenger = createMiddleware(async (c, next) => {
 authentication.use(useSupabase);
 authentication.use(challenger);
 
+authentication.get('/signup', (c) => {
+  return c.html(<SignonForm mode={SignonModeEnum.signup} />);
+});
+authentication.get('/login', (c) => {
+  return c.html(<SignonForm mode={SignonModeEnum.login} />);
+});
+
 authentication.post('/signup', async (c) => {
   let dbError = 0;
 
   try {
     const db = await SupabaseUnchecked();
-
-    const body = await c.req.json();
+    const body = await c.req.parseBody();
     const { data, error } = await db.auth.signUp({
-      email: body.email,
-      password: body.password,
+      email: body.email as string,
+      password: body.password as string,
     });
 
     if (error) throw error;
@@ -176,10 +183,10 @@ authentication.post('/login', async (c) => {
   try {
     const db = await SupabaseUnchecked();
 
-    const body = await c.req.json();
+    const body = await c.req.parseBody();
     const { data, error } = await db.auth.signInWithPassword({
-      email: body.email,
-      password: body.password,
+      email: body.email as string,
+      password: body.password as string,
     });
 
     if (error) throw error;
